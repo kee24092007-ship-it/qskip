@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>QSkip — Mobile App</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #0f766e;      /* Deep Teal (copyright-safe original palette) */
+      --brand-dark: #115e59;
+      --brand-soft: #f0fdfa;
+      --accent: #f59e0b;     /* Warm Amber */
+      --surface: #f7faf9;
+    }
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top, #e6f4f1 0%, #f1f5f4 55%, #e8eeec 100%);
+      color: #0f172a;
+      min-height: 100vh;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Mobile App Frame on Desktop, Full-Screen on Phone */
+    .app-shell {
+      width: 100%;
+      max-width: 430px;
+      min-height: 100vh;
+      margin: 0 auto;
+      background: #ffffff;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    @media (min-width: 520px) {
+      body { padding: 20px 0; }
+      .app-shell {
+        min-height: 820px;
+        max-height: 880px;
+        border-radius: 36px;
+        box-shadow: 0 28px 70px -18px rgba(15, 118, 110, 0.22), 0 0 0 8px #0f172a;
+        overflow: hidden;
+      }
+    }
+
+    /* 3x3 Sliding Puzzle Square Loader */
+    .puzzle-grid {
+      position: relative;
+      width: 138px;
+      height: 138px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 22px;
+      padding: 6px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22);
+    }
+    .puzzle-tile {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.16);
+    }
+
+    @keyframes scan-line {
+      0%, 100% { top: 10%; }
+      50% { top: 86%; }
+    }
+    .animate-scan-line {
+      animation: scan-line 2.1s ease-in-out infinite;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.18); opacity: 0; }
+      100% { transform: scale(1.18); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulse-ring 1.9s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+
+    <!-- 1. SPLASH / LOADING SCREEN WITH 3x3 SLIDING PUZZLE SQUARE -->
+    <div id="splash-screen" class="absolute inset-0 z-50 bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 text-white flex flex-col items-center justify-center p-8 transition-opacity duration-500">
+      <div class="puzzle-grid mb-7" id="puzzle-board" aria-label="Sliding puzzle loading animation"></div>
+      <h1 class="text-2xl font-extrabold tracking-tight">QSkip</h1>
+      <p class="text-xs text-teal-100/90 mt-1.5 tracking-wide">Skip the line. Save your time.</p>
+      <div class="mt-8 flex items-center gap-2 text-[11px] font-medium text-teal-200/80">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+        <span>Arranging live queues...</span>
+      </div>
+      <button type="button" id="skip-splash-btn" class="mt-6 text-[11px] font-semibold text-teal-100/75 hover:text-white underline underline-offset-4">
+        Tap to continue
+      </button>
+    </div>
+
+    <!-- 2. AUTH SCREEN (EMAIL OTP LOGIN + SHOP REGISTRATION) -->
+    <div id="auth-screen" class="hidden flex-1 flex flex-col bg-white overflow-y-auto">
+      <!-- Top Hero Band -->
+      <div class="bg-gradient-to-br from-teal-700 to-teal-900 text-white px-6 pt-10 pb-8 rounded-b-[32px] shadow-md">
+        <div class="flex items-center justify-between">
+          <div class="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20">
+            <i data-lucide="layers" class="w-6 h-6 text-amber-300"></i>
+          </div>
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/15 border border-white/20">Mobile App</span>
+        </div>
+        <h2 class="text-2xl font-extrabold mt-4 tracking-tight">Welcome to QSkip</h2>
+        <p class="text-xs text-teal-100/90 mt-1">Sign in with your email OTP to join queues or manage your shop.</p>
+      </div>
+
+      <!-- Login Form -->
+      <div id="login-view" class="p-6 space-y-5 flex-1 flex flex-col">
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80">
+          <button type="button" id="role-guest-tab" class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="user" class="w-3.5 h-3.5"></i>
+            Guest
+          </button>
+          <button type="button" id="role-staff-tab" class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="store" class="w-3.5 h-3.5"></i>
+            Shop Owner
+          </button>
+        </div>
+
+        <p id="login-subtitle" class="text-xs text-slate-500 text-center"></p>
+
+        <form id="send-otp-form" class="space-y-4">
+          <div>
+            <label for="auth-email" class="block text-xs font-bold text-slate-700 mb-1.5">Email Address</label>
+            <div class="flex items-center border border-slate-200 rounded-2xl overflow-hidden bg-slate-50 focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-600 transition">
+              <span class="pl-3.5 pr-2 text-slate-400">
+                <i data-lucide="mail" class="w-4 h-4"></i>
+              </span>
+              <input id="auth-email" type="email" required placeholder="you@gmail.com" class="flex-1 py-3 pr-3.5 text-sm bg-transparent focus:outline-none" />
+            </div>
+          </div>
+
+          <button type="submit" id="send-otp-btn" class="w-full py-3.5 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.99] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            Send Email OTP
+          </button>
+        </form>
+
+        <form id="verify-otp-form" class="hidden space-y-4">
+          <div class="px-3.5 py-2.5 rounded-2xl bg-teal-50 border border-teal-200 text-xs text-teal-900 flex items-center justify-between gap-2">
+            <span id="otp-banner-text">Verification code sent!</span>
+            <button type="button" id="change-email-btn" class="font-bold text-teal-700 underline shrink-0">Edit</button>
+          </div>
+          <div>
+            <label for="auth-otp-input" class="block text-xs font-bold text-slate-700 mb-1.5">Enter 4-Digit OTP</label>
+            <input id="auth-otp-input" type="text" maxlength="4" inputmode="numeric" required placeholder="0000" class="w-full text-center tracking-[0.55em] text-2xl font-extrabold py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 tabular-nums" />
+          </div>
+          <button type="submit" id="verify-otp-btn" class="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-slate-950 text-sm font-extrabold shadow-md flex items-center justify-center gap-2 transition">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            Verify &amp; Enter App
+          </button>
+        </form>
+
+        <div id="register-shop-cta" class="hidden pt-2 mt-auto text-center">
+          <button type="button" id="open-reg-btn" class="w-full py-3 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/60 hover:bg-teal-50 text-teal-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            New Shop Owner? Register Your Shop
+          </button>
+        </div>
+      </div>
+
+      <!-- Shop Registration Form -->
+      <form id="register-view" class="hidden p-5 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Register Your Shop</h3>
+            <p class="text-[11px] text-slate-500">Live QR queue, menu &amp; Cashfree billing</p>
+          </div>
+          <button type="button" id="back-to-login-btn" class="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl">Back</button>
+        </div>
+
+        <input id="reg-name" type="text" required placeholder="Shop Name (e.g. Aroma Cafe)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <select id="reg-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-600">
+          <option value="Canteen / Food">Canteen / Food</option>
+          <option value="Clinic / Healthcare">Clinic / Healthcare</option>
+          <option value="Salon / Beauty">Salon / Beauty</option>
+          <option value="Admin / Office">Admin / Office</option>
+          <option value="Repair / Service">Repair / Service</option>
+          <option value="Retail / Other">Retail / Other</option>
+        </select>
+        <input id="reg-email" type="email" required placeholder="Owner Email (for OTP Login)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+
+        <div class="flex gap-2">
+          <input id="reg-loc" type="text" required placeholder="Live Location" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+          <button type="button" id="reg-gps-btn" class="px-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold shrink-0">GPS</button>
+        </div>
+
+        <textarea id="reg-addr" rows="2" required placeholder="Full Shop Address &amp; Landmark" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"></textarea>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">Services &amp; Charges (₹)</span>
+            <button type="button" id="reg-add-srv-btn" class="text-[11px] font-bold text-teal-700">+ Add</button>
+          </div>
+          <div id="reg-srv-list" class="space-y-2"></div>
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold shadow-md">
+          Create Shop &amp; Launch Console
+        </button>
+      </form>
+    </div>
+
+    <!-- 3. MAIN AUTHENTICATED MOBILE APP -->
+    <div id="main-app" class="hidden flex-1 flex flex-col min-h-0">
+      <!-- App Top Bar -->
+      <header class="px-4 py-3.5 bg-white border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="layers" class="w-4.5 h-4.5"></i>
+          </div>
+          <div class="min-w-0">
+            <h2 id="app-header-title" class="text-sm font-extrabold text-slate-900 truncate">QSkip</h2>
+            <p id="app-header-sub" class="text-[11px] text-slate-500 truncate"></p>
+          </div>
+        </div>
+        <button type="button" id="logout-btn" title="Logout" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </header>
+
+      <!-- Scrollable Screen Content -->
+      <main id="app-content" class="scroll-area p-4 pb-24 bg-[#f7faf9]"></main>
+
+      <!-- Bottom Navigation Bar (Role-Specific!) -->
+      <nav id="bottom-nav" class="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-slate-200/80 px-2 py-2 grid gap-1 z-20"></nav>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast-box" class="absolute top-16 left-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Leave Modal -->
+    <div id="leave-modal" class="hidden absolute inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-5">
+      <div class="bg-white rounded-3xl w-full max-w-xs p-5 shadow-2xl">
+        <h3 class="text-base font-extrabold text-slate-900">Leave Queue?</h3>
+        <p class="text-xs text-slate-600 mt-1">Your current token will be cancelled and released.</p>
+        <div class="grid grid-cols-2 gap-2 mt-4">
+          <button type="button" id="leave-cancel-btn" class="py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Stay</button>
+          <button type="button" id="leave-confirm-btn" class="py-2.5 rounded-xl text-xs font-bold bg-rose-600 text-white">Leave</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Walk-In Modal -->
+    <div id="walkin-modal" class="hidden absolute inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-5">
+      <div class="bg-white rounded-3xl w-full max-w-xs p-5 shadow-2xl">
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">Add Walk-In Guest</h3>
+        <form id="walkin-form" class="space-y-3">
+          <input id="walkin-name" type="text" required placeholder="Guest Name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+          <select id="walkin-srv" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" id="walkin-cancel-btn" class="py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Cancel</button>
+            <button type="submit" class="py-2.5 rounded-xl text-xs font-bold bg-teal-700 text-white">Issue Token</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // --- 3x3 Sliding Puzzle Square Loader ---
+    const puzzleBoard = document.getElementById('puzzle-board');
+    const tileColors = [
+      'bg-amber-400 text-slate-950',
+      'bg-white text-teal-800',
+      'bg-teal-300 text-slate-950',
+      'bg-white text-teal-800',
+      'bg-amber-300 text-slate-950',
+      'bg-teal-200 text-slate-950',
+      'bg-white text-teal-800',
+      'bg-teal-300 text-slate-950'
+    ];
+    const tileLetters = ['Q', 'S', 'K', 'I', 'P', '⚡', 'Q', 'S'];
+    let positions = [0, 1, 2, 3, 4, 5, 6, 7]; // index 8 is empty
+    let emptyPos = 8;
+    const tileEls = [];
+
+    for (let i = 0; i < 8; i++) {
+      const el = document.createElement('div');
+      el.className = `puzzle-tile ${tileColors[i]}`;
+      el.textContent = tileLetters[i];
+      puzzleBoard.appendChild(el);
+      tileEls.push(el);
+    }
+
+    function placeTiles() {
+      tileEls.forEach((el, i) => {
+        const p = positions[i];
+        const row = Math.floor(p / 3);
+        const col = p % 3;
+        el.style.transform = `translate(${col * 44}px, ${row * 44}px)`;
+      });
+    }
+    placeTiles();
+
+    const puzzleInterval = setInterval(() => {
+      const r = Math.floor(emptyPos / 3);
+      const c = emptyPos % 3;
+      const neighbors = [];
+      if (r > 0) neighbors.push((r - 1) * 3 + c);
+      if (r < 2) neighbors.push((r + 1) * 3 + c);
+      if (c > 0) neighbors.push(r * 3 + (c - 1));
+      if (c < 2) neighbors.push(r * 3 + (c + 1));
+      const pickPos = neighbors[Math.floor(Math.random() * neighbors.length)];
+      const tileIdx = positions.indexOf(pickPos);
+      if (tileIdx !== -1) {
+        positions[tileIdx] = emptyPos;
+        emptyPos = pickPos;
+        placeTiles();
+      }
+    }, 340);
+
+    function hideSplash() {
+      clearInterval(puzzleInterval);
+      const splash = document.getElementById('splash-screen');
+      splash.style.opacity = '0';
+      setTimeout(() => {
+        splash.classList.add('hidden');
+        document.getElementById('auth-screen').classList.remove('hidden');
+        renderAuth();
+        if (window.lucide) window.lucide.createIcons();
+      }, 360);
+    }
+    document.getElementById('skip-splash-btn').addEventListener('click', hideSplash);
+    setTimeout(hideSplash, 2600);
+
+    // --- App State ---
+    const state = {
+      roleTab: 'guest',        // guest | staff
+      authMode: 'login',       // login | register
+      user: null,              // { email, role }
+      otpCode: '',
+      tab: 'home',             // guest: home|scan|token|pay  | staff: queue|active|profile|qr
+      activeSpotId: 'canteen',
+      searchQuery: '',
+      guestTokens: {},         // spotId -> tokenCode
+      guestJoinedAt: {},       // tokenCode -> timestamp
+      cancelledByStaff: {},    // spotId -> { tokenCode, reason }
+      payMethod: 'UPI',
+      regServices: [
+        { name: 'Haircut', price: 150 },
+        { name: 'Beard Trim', price: 80 }
+      ],
+      spots: {
+        canteen: {
+          id: 'canteen',
+          name: 'Campus Canteen',
+          shopType: 'Canteen / Food',
+          location: 'Block B, Ground Floor',
+          address: 'Block B, Main Campus Road, Salem',
+          peakHours: '12:00 PM – 2:00 PM',
+          festiveDays: ['Pongal Feast', 'Annual Day'],
+          peakMode: false,
+          prefix: 'C',
+          nextNum: 46,
+          status: 'active',
+          avgMins: 3.2,
+          served: 118,
+          cancelled: 4,
+          forecast: [
+            { l: '11a', v: 42 }, { l: '12p', v: 85 }, { l: '1p', v: 100 },
+            { l: '2p', v: 62 }, { l: '3p', v: 32 }, { l: '4p', v: 58 }
+          ],
+          services: [
+            { name: 'Quick Snack', price: 40 },
+            { name: 'Full Meal', price: 90 },
+            { name: 'Parcel Pickup', price: 100 }
+          ],
+          current: { id: 'C-041', name: 'Priya S.', service: 'Full Meal', source: 'QR', startedAt: Date.now() - 95000, bill: null, payStatus: 'none', payMethod: null },
+          queue: [
+            { id: 'C-042', name: 'Karthik M.', service: 'Quick Snack', source: 'QR' },
+            { id: 'C-043', name: 'Ananya R.', service: 'Full Meal', source: 'Walk-in' },
+            { id: 'C-044', name: 'Vikram D.', service: 'Parcel Pickup', source: 'QR' }
+          ]
+        },
+        clinic: {
+          id: 'clinic',
+          name: 'City Care Clinic',
+          shopType: 'Clinic / Healthcare',
+          location: 'MG Road, Sector 4',
+          address: '42 MG Road, Sector 4, Salem',
+          peakHours: '10:00 AM – 12:00 PM',
+          festiveDays: ['Health Camp', 'Senior Care Day'],
+          peakMode: false,
+          prefix: 'M',
+          nextNum: 24,
+          status: 'active',
+          avgMins: 7.5,
+          served: 34,
+          cancelled: 2,
+          forecast: [
+            { l: '10a', v: 78 }, { l: '11a', v: 96 }, { l: '12p', v: 54 },
+            { l: '4p', v: 60 }, { l: '5p', v: 88 }, { l: '6p', v: 70 }
+          ],
+          services: [
+            { name: 'Consultation', price: 300 },
+            { name: 'Follow-Up', price: 150 },
+            { name: 'Lab Review', price: 200 }
+          ],
+          current: { id: 'M-020', name: 'Suresh B.', service: 'Consultation', source: 'Walk-in', startedAt: Date.now() - 180000, bill: null, payStatus: 'none', payMethod: null },
+          queue: [
+            { id: 'M-021', name: 'Divya P.', service: 'Follow-Up', source: 'QR' },
+            { id: 'M-022', name: 'Arjun K.', service: 'Lab Review', source: 'QR' }
+          ]
+        },
+        admin: {
+          id: 'admin',
+          name: 'Admin & Scholarship Desk',
+          shopType: 'Admin / Office',
+          location: 'Main Block, Room 102',
+          address: 'Room 102, Main Academic Block, Salem',
+          peakHours: '9:30 AM – 11:30 AM',
+          festiveDays: ['Admission Week', 'Hall Ticket Day'],
+          peakMode: false,
+          prefix: 'A',
+          nextNum: 19,
+          status: 'active',
+          avgMins: 5.0,
+          served: 52,
+          cancelled: 1,
+          forecast: [
+            { l: '9a', v: 46 }, { l: '10a', v: 84 }, { l: '11a', v: 94 },
+            { l: '1p', v: 36 }, { l: '2p', v: 72 }, { l: '3p', v: 58 }
+          ],
+          services: [
+            { name: 'Bonafide Cert', price: 50 },
+            { name: 'Scholarship Check', price: 0 },
+            { name: 'ID Renewal', price: 100 }
+          ],
+          current: { id: 'A-015', name: 'Neha T.', service: 'Scholarship Check', source: 'QR', startedAt: Date.now() - 110000, bill: null, payStatus: 'none', payMethod: null },
+          queue: [
+            { id: 'A-016', name: 'Siddharth J.', service: 'Bonafide Cert', source: 'QR' },
+            { id: 'A-017', name: 'Pooja G.', service: 'ID Renewal', source: 'Walk-in' }
+          ]
+        }
+      }
+    };
+
+    function getSpot() {
+      return state.spots[state.activeSpotId] || Object.values(state.spots)[0];
+    }
+
+    function toast(msg, tone = 'teal') {
+      const box = document.getElementById('toast-box');
+      const cls = {
+        teal: 'bg-teal-900 text-white',
+        amber: 'bg-amber-500 text-slate-950',
+        rose: 'bg-rose-600 text-white'
+      }[tone] || 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl text-xs font-bold shadow-lg ${cls} text-center transition-all duration-200`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2600);
+    }
+
+    function etaSeconds(spot, ahead) {
+      if (spot.status === 'closed') return null;
+      const mult = spot.peakMode ? 1.35 : 1.0;
+      const brk = spot.status === 'break' ? 300 : 0;
+      return Math.max(30, Math.round(ahead * spot.avgMins * 60 * mult + brk));
+    }
+
+    function fmtCountdown(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+    }
+
+    function fmtElapsed(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function qrSvg(text, size = 3) {
+      if (window.qrcode) {
+        const q = window.qrcode(0, 'M');
+        q.addData(text);
+        q.make();
+        return q.createSvgTag({ cellSize: size, margin: 2 });
+      }
+      return '<div class="w-20 h-20 bg-slate-200 rounded-xl"></div>';
+    }
+
+    // --- Auth Rendering ---
+    function renderRegServices() {
+      const wrap = document.getElementById('reg-srv-list');
+      wrap.innerHTML = state.regServices.map((s, i) => `
+        <div class="flex gap-2">
+          <input type="text" data-rn="${i}" value="${s.name}" placeholder="Service name" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+          <input type="number" min="0" data-rp="${i}" value="${s.price}" placeholder="₹" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs tabular-nums" />
+          ${state.regServices.length > 1 ? `<button type="button" data-rd="${i}" class="px-2 text-rose-600 font-bold text-xs">×</button>` : ''}
+        </div>
+      `).join('');
+      wrap.querySelectorAll('[data-rn]').forEach(el => el.addEventListener('input', e => state.regServices[e.target.dataset.rn].name = e.target.value));
+      wrap.querySelectorAll('[data-rp]').forEach(el => el.addEventListener('input', e => state.regServices[e.target.dataset.rp].price = Number(e.target.value) || 0));
+      wrap.querySelectorAll('[data-rd]').forEach(el => el.addEventListener('click', () => { state.regServices.splice(Number(el.dataset.rd), 1); renderRegServices(); }));
+    }
+
+    function renderAuth() {
+      const isReg = state.authMode === 'register';
+      document.getElementById('login-view').classList.toggle('hidden', isReg);
+      document.getElementById('register-view').classList.toggle('hidden', !isReg);
+      if (isReg) { renderRegServices(); return; }
+
+      const isG = state.roleTab === 'guest';
+      document.getElementById('role-guest-tab').className = `py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${isG ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500'}`;
+      document.getElementById('role-staff-tab').className = `py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${!isG ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500'}`;
+      document.getElementById('register-shop-cta').classList.toggle('hidden', isG);
+      document.getElementById('login-subtitle').textContent = isG
+        ? 'Guest account: discover shops, scan QR, track live countdown & pay bills.'
+        : 'Shop Owner account: manage counters, send Cashfree bills & edit profile.';
+    }
+
+    // --- Main App Shell ---
+    function enterApp(user) {
+      state.user = user;
+      state.tab = user.role === 'staff' ? 'queue' : 'home';
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('main-app').classList.remove('hidden');
+      renderApp();
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      const items = state.user.role === 'guest'
+        ? [
+            { id: 'home', label: 'Shops', icon: 'compass' },
+            { id: 'scan', label: 'Scan QR', icon: 'qr-code' },
+            { id: 'token', label: 'Token', icon: 'ticket' },
+            { id: 'pay', label: 'Pay', icon: 'wallet' }
+          ]
+        : [
+            { id: 'queue', label: 'Queue', icon: 'list-ordered' },
+            { id: 'active', label: 'Serving', icon: 'megaphone' },
+            { id: 'profile', label: 'Profile', icon: 'settings-2' },
+            { id: 'qr', label: 'Shop QR', icon: 'qr-code' }
+          ];
+      nav.className = 'absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-slate-200/80 px-2 py-2 grid grid-cols-4 gap-1 z-20';
+      nav.innerHTML = items.map(it => {
+        const active = state.tab === it.id;
+        return `
+          <button type="button" data-nav="${it.id}" class="flex flex-col items-center justify-center py-1.5 rounded-2xl transition ${active ? 'bg-teal-50 text-teal-800' : 'text-slate-400 hover:text-slate-700'}">
+            <i data-lucide="${it.icon}" class="w-5 h-5"></i>
+            <span class="text-[10px] font-bold mt-0.5">${it.label}</span>
+          </button>
+        `;
+      }).join('');
+      nav.querySelectorAll('[data-nav]').forEach(btn => {
+        btn.addEventListener('click', () => { state.tab = btn.dataset.nav; renderApp(); });
+      });
+    }
+
+    function renderGuestScreens(content) {
+      const spot = getSpot();
+
+      if (state.tab === 'home') {
+        const list = Object.values(state.spots).filter(s =>
+          s.name.toLowerCase().includes(state.searchQuery.toLowerCase()) ||
+          s.shopType.toLowerCase().includes(state.searchQuery.toLowerCase())
+        );
+        content.innerHTML = `
+          <div class="space-y-4">
+            <div class="bg-gradient-to-br from-teal-700 to-teal-900 rounded-3xl p-4 text-white shadow-sm">
+              <div class="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">Live Nearby</div>
+              <div class="text-lg font-extrabold mt-0.5">Skip every long line today</div>
+              <div class="mt-3 flex items-center bg-white/15 border border-white/20 rounded-2xl px-3 py-2">
+                <i data-lucide="search" class="w-4 h-4 text-teal-100 mr-2"></i>
+                <input id="shop-search-input" type="text" value="${state.searchQuery}" placeholder="Search canteen, clinic, salon..." class="flex-1 bg-transparent text-xs text-white placeholder:text-teal-100/70 focus:outline-none" />
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              ${list.map(s => {
+                const sec = etaSeconds(s, s.queue.length + (s.current ? 1 : 0));
+                const mins = sec === null ? 'Closed' : `~${Math.max(1, Math.round(sec / 60))}m wait`;
+                return `
+                  <button type="button" data-pick-spot="${s.id}" class="w-full text-left bg-white p-3.5 rounded-2xl border border-slate-200/80 hover:border-teal-400 shadow-xs transition">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="text-sm font-extrabold text-slate-900 truncate">${s.name}</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5 truncate">${s.shopType} &bull; ${s.location}</div>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${s.status === 'active' ? 'bg-teal-50 text-teal-800' : 'bg-amber-50 text-amber-800'}">${mins}</span>
+                    </div>
+                    <div class="mt-2.5 flex items-center justify-between text-[11px]">
+                      <span class="text-slate-500">${s.queue.length} waiting &bull; Peak ${s.peakHours}</span>
+                      <span class="font-bold text-teal-700">Join &rarr;</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        document.getElementById('shop-search-input').addEventListener('input', e => {
+          state.searchQuery = e.target.value;
+          renderGuestScreens(content);
+          const inp = document.getElementById('shop-search-input');
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+          if (window.lucide) window.lucide.createIcons();
+        });
+        content.querySelectorAll('[data-pick-spot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeSpotId = btn.dataset.pickSpot;
+            state.tab = 'token';
+            renderApp();
+          });
+        });
+        return;
+      }
+
+      if (state.tab === 'scan') {
+        content.innerHTML = `
+          <div class="space-y-4">
+            <div class="bg-slate-900 rounded-3xl p-5 text-center text-white relative overflow-hidden">
+              <div class="relative w-40 h-40 mx-auto rounded-2xl border-2 border-teal-400/60 bg-slate-800 flex items-center justify-center">
+                <i data-lucide="qr-code" class="w-20 h-20 text-slate-600"></i>
+                <div class="animate-scan-line absolute left-2.5 right-2.5 h-0.5 bg-amber-400 shadow-[0_0_10px_#fbbf24]"></div>
+              </div>
+              <p class="text-xs font-bold mt-4">Align shop QR inside frame</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Auto-detects shop location &amp; live wait time</p>
+            </div>
+            <div class="space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">Tap a Shop QR Poster</div>
+              ${Object.values(state.spots).map(s => `
+                <button type="button" data-scan-id="${s.id}" class="w-full flex items-center gap-3 p-3 bg-white rounded-2xl border border-slate-200/80 hover:border-teal-400 transition">
+                  <div class="w-12 h-12 rounded-xl border border-slate-100 p-1 bg-white shrink-0 overflow-hidden">${qrSvg(`https://qskip.app/scan?spot=${s.id}`, 2)}</div>
+                  <div class="text-left min-w-0 flex-1">
+                    <div class="text-xs font-extrabold text-slate-900 truncate">${s.name}</div>
+                    <div class="text-[11px] text-slate-500 truncate">${s.location}</div>
+                  </div>
+                  <span class="text-xs font-bold text-teal-700 shrink-0">Scan &rarr;</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        content.querySelectorAll('[data-scan-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeSpotId = btn.dataset.scanId;
+            state.tab = 'token';
+            toast(`QR Detected: ${getSpot().name}`, 'teal');
+            renderApp();
+          });
+        });
+        return;
+      }
+
+      if (state.tab === 'token') {
+        const cancelInfo = state.cancelledByStaff[spot.id];
+        const myCode = state.guestTokens[spot.id];
+        const isServing = spot.current && spot.current.id === myCode;
+        const idx = spot.queue.findIndex(q => q.id === myCode);
+
+        if (cancelInfo && !myCode) {
+          content.innerHTML = `
+            <div class="bg-white rounded-3xl p-6 text-center border border-rose-200 space-y-3 mt-4">
+              <div class="w-14 h-14 mx-auto rounded-full bg-rose-100 text-rose-600 flex items-center justify-center"><i data-lucide="ban" class="w-7 h-7"></i></div>
+              <h3 class="text-base font-extrabold text-rose-700">Token ${cancelInfo.tokenCode} Cancelled</h3>
+              <p class="text-xs text-slate-600">${cancelInfo.reason} at <strong>${spot.name}</strong>.</p>
+              <button type="button" id="rejoin-btn" class="w-full py-3 rounded-2xl bg-teal-700 text-white text-xs font-bold">Rejoin Queue</button>
+            </div>
+          `;
+          document.getElementById('rejoin-btn').addEventListener('click', () => { state.cancelledByStaff[spot.id] = null; renderApp(); });
+          return;
+        }
+
+        if (myCode && (isServing || idx !== -1)) {
+          const ahead = isServing ? 0 : idx + (spot.current ? 1 : 0);
+          const totalSec = isServing ? 0 : etaSeconds(spot, ahead);
+          const elapsed = Math.floor((Date.now() - (state.guestJoinedAt[myCode] || Date.now())) / 1000);
+          const rem = totalSec === null ? null : Math.max(0, totalSec - elapsed);
+          const canSwap = !isServing && idx >= 0 && idx < spot.queue.length - 1;
+          const stage = isServing ? 3 : ahead <= 2 ? 2 : 1;
+
+          content.innerHTML = `
+            <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm text-center space-y-4">
+              ${spot.peakMode ? `<div class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800">Peak / Festive Rush (+35% wait adjusted)</div>` : ''}
+              <div class="relative inline-flex items-center justify-center">
+                ${isServing ? `<span class="absolute inset-0 rounded-3xl bg-teal-400 animate-pulse-ring"></span>` : ''}
+                <div class="relative px-7 py-4 rounded-3xl ${isServing ? 'bg-teal-700' : stage === 2 ? 'bg-amber-500 text-slate-950' : 'bg-slate-900'} text-white shadow-lg">
+                  <div class="text-[10px] uppercase tracking-widest opacity-80 font-bold">${spot.name}</div>
+                  <div class="text-4xl font-extrabold tabular-nums mt-0.5">${myCode}</div>
+                </div>
+              </div>
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">${isServing ? "It's your turn now!" : stage === 2 ? 'Almost your turn!' : 'Waiting in line'}</h3>
+                <p class="text-xs text-slate-500">Now serving: <strong>${spot.current ? spot.current.id : 'Idle'}</strong></p>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                  <div class="text-[10px] font-bold text-slate-500 uppercase">Ahead</div>
+                  <div class="text-2xl font-extrabold tabular-nums mt-0.5">${ahead}</div>
+                </div>
+                <div class="bg-teal-50 rounded-2xl p-3 border border-teal-100">
+                  <div class="text-[10px] font-bold text-teal-700 uppercase">Live ETA</div>
+                  <div id="live-eta-cd" class="text-lg font-extrabold text-teal-800 tabular-nums mt-1">${isServing ? 'Now' : rem === null ? 'Paused' : fmtCountdown(rem)}</div>
+                </div>
+              </div>
+              ${!isServing ? `
+                <button type="button" id="swap-back-btn" ${canSwap ? '' : 'disabled'} class="w-full py-2.5 rounded-2xl text-xs font-bold border transition ${canSwap ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100' : 'bg-slate-50 border-slate-200 text-slate-400'}">
+                  Running Late? Swap 1 Spot Back
+                </button>
+              ` : (spot.current.payStatus === 'pending' ? `
+                <button type="button" id="goto-pay-btn" class="w-full py-3 rounded-2xl bg-amber-500 text-slate-950 text-xs font-extrabold shadow-sm">
+                  Pay Bill: ₹${spot.current.bill} Now &rarr;
+                </button>
+              ` : '')}
+              <div class="grid grid-cols-3 gap-1.5 pt-1">
+                <div class="h-1.5 rounded-full ${stage >= 1 ? 'bg-teal-700' : 'bg-slate-200'}"></div>
+                <div class="h-1.5 rounded-full ${stage >= 2 ? 'bg-amber-400' : 'bg-slate-200'}"></div>
+                <div class="h-1.5 rounded-full ${stage >= 3 ? 'bg-teal-700' : 'bg-slate-200'}"></div>
+              </div>
+              <button type="button" id="open-leave-btn" class="text-xs font-bold text-rose-600 hover:underline pt-1">Leave Queue</button>
+            </div>
+          `;
+          const swap = document.getElementById('swap-back-btn');
+          if (swap) swap.addEventListener('click', () => {
+            const tmp = spot.queue[idx + 1];
+            spot.queue[idx + 1] = spot.queue[idx];
+            spot.queue[idx] = tmp;
+            toast(`Swapped behind ${tmp.id}`, 'amber');
+            renderApp();
+          });
+          const payBtn = document.getElementById('goto-pay-btn');
+          if (payBtn) payBtn.addEventListener('click', () => { state.tab = 'pay'; renderApp(); });
+          document.getElementById('open-leave-btn').addEventListener('click', () => document.getElementById('leave-modal').classList.remove('hidden'));
+          return;
+        }
+
+        // Join form
+        content.innerHTML = `
+          <form id="join-form" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-teal-700">${spot.shopType}</span>
+              <h3 class="text-lg font-extrabold text-slate-900">${spot.name}</h3>
+              <p class="text-[11px] text-slate-500">${spot.address}</p>
+            </div>
+            <input id="join-name" type="text" placeholder="Your Name (optional)" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            <div class="space-y-2">
+              <div class="text-xs font-bold text-slate-700">Choose Service</div>
+              ${spot.services.map((srv, i) => `
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl border border-slate-200 cursor-pointer has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50/70">
+                  <span class="text-xs font-bold text-slate-800">${srv.name}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-teal-800 tabular-nums">${srv.price > 0 ? `₹${srv.price}` : 'Free'}</span>
+                    <input type="radio" name="srv" value="${srv.name}" ${i === 0 ? 'checked' : ''} class="accent-teal-700" />
+                  </div>
+                </label>
+              `).join('')}
+            </div>
+            <button type="submit" ${spot.status === 'closed' ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-sm font-bold shadow-md">
+              ${spot.status === 'closed' ? 'Counter Closed' : 'Get Instant Token'}
+            </button>
+          </form>
+        `;
+        document.getElementById('join-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const name = document.getElementById('join-name').value.trim() || 'Guest';
+          const srv = document.querySelector('input[name="srv"]:checked').value;
+          const code = `${spot.prefix}-${String(spot.nextNum++).padStart(3, '0')}`;
+          spot.queue.push({ id: code, name, service: srv, source: 'QR' });
+          state.guestTokens[spot.id] = code;
+          state.guestJoinedAt[code] = Date.now();
+          state.cancelledByStaff[spot.id] = null;
+          toast(`Token ${code} confirmed!`, 'teal');
+          renderApp();
+        });
+        return;
+      }
+
+      if (state.tab === 'pay') {
+        const cur = spot.current;
+        if (!cur || !cur.bill) {
+          content.innerHTML = `
+            <div class="bg-white rounded-3xl p-6 text-center border border-slate-200/80 mt-6 space-y-2">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center"><i data-lucide="receipt" class="w-6 h-6"></i></div>
+              <h3 class="text-sm font-extrabold text-slate-900">No Active Bill</h3>
+              <p class="text-xs text-slate-500">When the shop sends your bill via Cashfree, it shows up here to pay.</p>
+            </div>
+          `;
+          return;
+        }
+        if (cur.payStatus === 'paid') {
+          content.innerHTML = `
+            <div class="bg-white rounded-3xl p-6 text-center border border-teal-200 mt-4 space-y-3">
+              <div class="w-14 h-14 mx-auto rounded-full bg-teal-100 text-teal-700 flex items-center justify-center"><i data-lucide="check-circle-2" class="w-8 h-8"></i></div>
+              <h3 class="text-base font-extrabold text-slate-900">Paid ₹${cur.bill}</h3>
+              <p class="text-xs text-slate-500">${spot.name} &bull; ${cur.id} &bull; ${cur.payMethod}</p>
+            </div>
+          `;
+          return;
+        }
+        content.innerHTML = `
+          <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+            <div class="bg-teal-50 border border-teal-200 rounded-2xl p-4 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700">${spot.name} &bull; ${cur.id}</div>
+              <div class="text-3xl font-extrabold text-slate-900 tabular-nums mt-1">₹${cur.bill}</div>
+            </div>
+            <div class="space-y-2">
+              ${['Cashfree UPI', 'Debit / Credit Card', 'Net Banking', 'Cash at Counter'].map(m => `
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl border border-slate-200 cursor-pointer has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50/70">
+                  <span class="text-xs font-bold text-slate-800">${m}</span>
+                  <input type="radio" name="pm" value="${m}" ${state.payMethod === m ? 'checked' : ''} class="accent-teal-700" />
+                </label>
+              `).join('')}
+            </div>
+            <button type="button" id="pay-now-btn" class="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-extrabold shadow-md">
+              Pay ₹${cur.bill} via Cashfree
+            </button>
+          </div>
+        `;
+        content.querySelectorAll('input[name="pm"]').forEach(r => r.addEventListener('change', e => state.payMethod = e.target.value));
+        document.getElementById('pay-now-btn').addEventListener('click', () => {
+          cur.payStatus = 'paid';
+          cur.payMethod = state.payMethod;
+          toast(`Payment of ₹${cur.bill} confirmed!`, 'teal');
+          renderApp();
+        });
+      }
+    }
+
+    function renderStaffScreens(content) {
+      const spot = getSpot();
+
+      if (state.tab === 'queue') {
+        content.innerHTML = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-4 gap-2">
+              <div class="bg-white rounded-2xl p-2.5 text-center border border-slate-200/70"><div class="text-[10px] text-slate-500 font-bold">WAIT</div><div class="text-lg font-extrabold tabular-nums">${spot.queue.length}</div></div>
+              <div class="bg-white rounded-2xl p-2.5 text-center border border-slate-200/70"><div class="text-[10px] text-slate-500 font-bold">DONE</div><div class="text-lg font-extrabold text-teal-700 tabular-nums">${spot.served}</div></div>
+              <div class="bg-white rounded-2xl p-2.5 text-center border border-slate-200/70"><div class="text-[10px] text-slate-500 font-bold">CANCEL</div><div class="text-lg font-extrabold text-rose-600 tabular-nums">${spot.cancelled}</div></div>
+              <div class="bg-white rounded-2xl p-2.5 text-center border border-slate-200/70"><div class="text-[10px] text-slate-500 font-bold">EMA</div><div class="text-lg font-extrabold text-amber-600 tabular-nums">${(spot.avgMins * (spot.peakMode ? 1.35 : 1)).toFixed(1)}m</div></div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Upcoming Queue</h3>
+              <button type="button" id="open-walkin-btn" class="px-3 py-1.5 rounded-xl bg-teal-700 text-white text-[11px] font-bold">+ Walk-In</button>
+            </div>
+
+            <div class="space-y-2">
+              ${spot.queue.length === 0 ? `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-500 border border-dashed border-slate-300">No guests waiting</div>` :
+              spot.queue.map((q, i) => `
+                <div class="bg-white p-3 rounded-2xl border border-slate-200/80 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="px-2 py-1 rounded-xl text-xs font-extrabold tabular-nums ${i === 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}">${q.id}</span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-slate-900 truncate">${q.name}</div>
+                      <div class="text-[10px] text-slate-500 truncate">${q.service} &bull; ${q.source}</div>
+                    </div>
+                  </div>
+                  <button type="button" data-cancel="${q.id}" class="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-600 text-[11px] font-bold shrink-0">Cancel</button>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80">
+              <div class="flex justify-between items-center mb-2">
+                <span class="text-[10px] font-extrabold uppercase text-slate-600">Peak Forecast</span>
+                <span class="text-[10px] font-bold text-teal-700">${spot.peakHours}</span>
+              </div>
+              <div class="grid grid-cols-6 gap-2 items-end h-14">
+                ${spot.forecast.map(f => `<div class="flex flex-col items-center justify-end h-full gap-1"><div class="w-full rounded-t-md ${f.v >= 80 ? 'bg-rose-500' : f.v >= 55 ? 'bg-amber-400' : 'bg-teal-500'}" style="height:${Math.max(10, f.v * 0.4)}px"></div><span class="text-[9px] font-bold text-slate-500">${f.l}</span></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById('open-walkin-btn').addEventListener('click', () => {
+          document.getElementById('walkin-srv').innerHTML = spot.services.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+          document.getElementById('walkin-modal').classList.remove('hidden');
+        });
+        content.querySelectorAll('[data-cancel]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.cancel;
+            spot.queue = spot.queue.filter(q => q.id !== id);
+            spot.cancelled++;
+            if (state.guestTokens[spot.id] === id) {
+              state.guestTokens[spot.id] = null;
+              state.cancelledByStaff[spot.id] = { tokenCode: id, reason: 'Cancelled by shop owner' };
+            }
+            toast(`Token ${id} cancelled`, 'rose');
+            renderApp();
+          });
+        });
+        return;
+      }
+
+      if (state.tab === 'active') {
+        const cur = spot.current;
+        content.innerHTML = `
+          <div class="space-y-4">
+            <div class="flex gap-1.5 bg-white p-1 rounded-2xl border border-slate-200/80">
+              ${['active', 'break', 'closed'].map(st => `<button type="button" data-st="${st}" class="flex-1 py-2 rounded-xl text-[11px] font-bold capitalize transition ${spot.status === st ? (st === 'active' ? 'bg-teal-700 text-white' : st === 'break' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600 text-white') : 'text-slate-500'}">${st}</button>`).join('')}
+            </div>
+
+            <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Now Serving</span>
+                ${cur ? `<span id="staff-elapsed" class="text-xs font-mono font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-lg tabular-nums">${fmtElapsed(Date.now() - cur.startedAt)}</span>` : ''}
+              </div>
+              ${cur ? `
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-3xl font-extrabold tabular-nums">${cur.id}</span>
+                    ${cur.payStatus === 'paid' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800">Paid ₹${cur.bill}</span>` : cur.payStatus === 'pending' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">Bill ₹${cur.bill}</span>` : ''}
+                  </div>
+                  <div class="text-sm font-bold text-slate-700 mt-0.5">${cur.name} &bull; ${cur.service}</div>
+                </div>
+                <form id="bill-form" class="flex gap-2 pt-2 border-t border-slate-100">
+                  <input id="bill-inp" type="number" min="1" max="1000000" value="${cur.bill || ''}" placeholder="Bill ₹ amount" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold tabular-nums" />
+                  <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shrink-0">Send Bill</button>
+                </form>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" id="done-btn" class="py-2 rounded-xl bg-teal-50 text-teal-800 text-xs font-bold">Done</button>
+                  <button type="button" id="noshow-btn" class="py-2 rounded-xl bg-amber-50 text-amber-900 text-xs font-bold">No-Show</button>
+                  <button type="button" id="cancel-cur-btn" class="py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Cancel</button>
+                </div>
+              ` : `<div class="py-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-2xl">Counter Idle</div>`}
+
+              <button type="button" id="call-next-btn" ${spot.queue.length === 0 ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-sm font-extrabold shadow-md">
+                Call Next Token (${spot.queue.length} left)
+              </button>
+            </div>
+          </div>
+        `;
+        content.querySelectorAll('[data-st]').forEach(btn => btn.addEventListener('click', () => { spot.status = btn.dataset.st; toast(`Counter: ${spot.status}`); renderApp(); }));
+        document.getElementById('call-next-btn').addEventListener('click', () => {
+          if (spot.current) spot.served++;
+          spot.current = spot.queue.length ? { ...spot.queue.shift(), startedAt: Date.now(), bill: null, payStatus: 'none', payMethod: null } : null;
+          toast(spot.current ? `Called ${spot.current.id}` : 'Queue empty');
+          renderApp();
+        });
+        if (cur) {
+          document.getElementById('done-btn').addEventListener('click', () => { spot.served++; spot.current = null; renderApp(); });
+          document.getElementById('noshow-btn').addEventListener('click', () => { spot.current = null; toast('Marked No-Show', 'amber'); renderApp(); });
+          document.getElementById('cancel-cur-btn').addEventListener('click', () => {
+            const id = cur.id;
+            spot.current = null;
+            spot.cancelled++;
+            if (state.guestTokens[spot.id] === id) {
+              state.guestTokens[spot.id] = null;
+              state.cancelledByStaff[spot.id] = { tokenCode: id, reason: 'Cancelled at counter' };
+            }
+            toast(`Cancelled ${id}`, 'rose');
+            renderApp();
+          });
+          document.getElementById('bill-form').addEventListener('submit', e => {
+            e.preventDefault();
+            const amt = Math.round(Number(document.getElementById('bill-inp').value));
+            if (amt > 0 && amt <= 1000000) {
+              cur.bill = amt;
+              cur.payStatus = 'pending';
+              toast(`Bill ₹${amt} sent via Cashfree`, 'teal');
+              renderApp();
+            }
+          });
+        }
+        return;
+      }
+
+      if (state.tab === 'profile') {
+        content.innerHTML = `
+          <form id="prof-form" class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold">Shop Profile</h3>
+              <label class="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-xl">
+                <input id="p-rush" type="checkbox" ${spot.peakMode ? 'checked' : ''} class="accent-amber-600" />
+                Peak Rush
+              </label>
+            </div>
+            <input id="p-name" type="text" value="${spot.name}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+            <input id="p-loc" type="text" value="${spot.location}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            <input id="p-peak" type="text" value="${spot.peakHours}" placeholder="Peak Hours" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            <input id="p-fest" type="text" value="${spot.festiveDays.join(', ')}" placeholder="Festive Days" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            <textarea id="p-addr" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">${spot.address}</textarea>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-teal-700 text-white text-xs font-bold">Save Changes</button>
+          </form>
+        `;
+        document.getElementById('prof-form').addEventListener('submit', e => {
+          e.preventDefault();
+          spot.name = document.getElementById('p-name').value.trim() || spot.name;
+          spot.location = document.getElementById('p-loc').value.trim() || spot.location;
+          spot.peakHours = document.getElementById('p-peak').value.trim() || spot.peakHours;
+          spot.festiveDays = document.getElementById('p-fest').value.split(',').map(x => x.trim()).filter(Boolean);
+          spot.address = document.getElementById('p-addr').value.trim() || spot.address;
+          spot.peakMode = document.getElementById('p-rush').checked;
+          toast('Shop profile updated!');
+          renderApp();
+        });
+        return;
+      }
+
+      if (state.tab === 'qr') {
+        const url = `https://qskip.app/scan?spot=${spot.id}`;
+        content.innerHTML = `
+          <div class="bg-white rounded-3xl p-6 text-center border border-slate-200/80 shadow-sm space-y-3 mt-4">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-teal-700">Shop Check-In QR</span>
+            <h3 class="text-lg font-extrabold text-slate-900">${spot.name}</h3>
+            <p class="text-xs text-slate-500">${spot.location}</p>
+            <div class="inline-flex p-3 rounded-2xl border-2 border-teal-100 bg-white">${qrSvg(url, 5)}</div>
+            <p class="text-[10px] font-mono bg-slate-50 px-3 py-1.5 rounded-xl text-slate-500 truncate">${url}</p>
+            <button type="button" id="copy-qr-btn" class="w-full py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold">Copy Shop QR Link</button>
+          </div>
+        `;
+        document.getElementById('copy-qr-btn').addEventListener('click', () => {
+          if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+          toast('QR Link copied!');
+        });
+      }
+    }
+
+    function renderApp() {
+      const spot = getSpot();
+      document.getElementById('app-header-title').textContent = state.user.role === 'staff' ? spot.name : 'QSkip';
+      document.getElementById('app-header-sub').textContent = `${state.user.role === 'staff' ? 'Owner' : 'Guest'} • ${state.user.email}`;
+      const content = document.getElementById('app-content');
+      if (state.user.role === 'guest') renderGuestScreens(content);
+      else renderStaffScreens(content);
+      renderBottomNav();
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // --- Event Listeners ---
+    document.getElementById('role-guest-tab').addEventListener('click', () => { state.roleTab = 'guest'; renderAuth(); if (window.lucide) window.lucide.createIcons(); });
+    document.getElementById('role-staff-tab').addEventListener('click', () => { state.roleTab = 'staff'; renderAuth(); if (window.lucide) window.lucide.createIcons(); });
+    document.getElementById('open-reg-btn').addEventListener('click', () => { state.authMode = 'register'; renderAuth(); if (window.lucide) window.lucide.createIcons(); });
+    document.getElementById('back-to-login-btn').addEventListener('click', () => { state.authMode = 'login'; renderAuth(); if (window.lucide) window.lucide.createIcons(); });
+    document.getElementById('reg-add-srv-btn').addEventListener('click', () => { state.regServices.push({ name: '', price: 100 }); renderRegServices(); });
+    document.getElementById('reg-gps-btn').addEventListener('click', () => {
+      const inp = document.getElementById('reg-loc');
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          p => { inp.value = `${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)} (GPS)`; toast('GPS captured!'); },
+          () => { inp.value = 'Salem, Tamil Nadu'; toast('GPS unavailable — enter manually', 'amber'); }
+        );
+      } else inp.value = 'Salem, Tamil Nadu';
+    });
+
+    document.getElementById('register-view').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('reg-name').value.trim();
+      const shopType = document.getElementById('reg-type').value;
+      const email = document.getElementById('reg-email').value.trim().toLowerCase();
+      const location = document.getElementById('reg-loc').value.trim();
+      const address = document.getElementById('reg-addr').value.trim();
+      const services = state.regServices.filter(s => s.name.trim()).map(s => ({ name: s.name.trim(), price: Math.max(0, Number(s.price) || 0) }));
+      if (!services.length) { toast('Add at least one service', 'rose'); return; }
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-3);
+      state.spots[id] = {
+        id, name, shopType, location, address, peakHours: '5:00 PM – 8:00 PM', festiveDays: ['Festival Rush'], peakMode: false,
+        prefix: name[0].toUpperCase(), nextNum: 2, status: 'active', avgMins: 5, served: 0, cancelled: 0,
+        forecast: [{ l: '10a', v: 35 }, { l: '12p', v: 65 }, { l: '2p', v: 42 }, { l: '4p', v: 58 }, { l: '6p', v: 92 }, { l: '8p', v: 78 }],
+        services, current: null, queue: [{ id: `${name[0].toUpperCase()}-001`, name: 'Walk-in Guest', service: services[0].name, source: 'Walk-in' }]
+      };
+      state.activeSpotId = id;
+      state.authMode = 'login';
+      enterApp({ email, role: 'staff' });
+      toast(`${name} registered!`);
+    });
+
+    document.getElementById('send-otp-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      if (!email.includes('@')) { toast('Enter a valid email', 'rose'); return; }
+      state.otpCode = String(Math.floor(1000 + Math.random() * 9000));
+      document.getElementById('otp-banner-text').innerHTML = `OTP sent to <strong>${email}</strong> (Preview: <span class="font-mono font-extrabold">${state.otpCode}</span>)`;
+      document.getElementById('send-otp-form').classList.add('hidden');
+      document.getElementById('verify-otp-form').classList.remove('hidden');
+      document.getElementById('auth-otp-input').value = '';
+      document.getElementById('auth-otp-input').focus();
+    });
+    document.getElementById('change-email-btn').addEventListener('click', () => {
+      document.getElementById('verify-otp-form').classList.add('hidden');
+      document.getElementById('send-otp-form').classList.remove('hidden');
+    });
+    document.getElementById('verify-otp-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const entered = document.getElementById('auth-otp-input').value.trim();
+      if (entered !== state.otpCode) { toast('Invalid OTP code', 'rose'); return; }
+      enterApp({ email: document.getElementById('auth-email').value.trim().toLowerCase(), role: state.roleTab });
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      state.user = null;
+      document.getElementById('main-app').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      document.getElementById('verify-otp-form').classList.add('hidden');
+      document.getElementById('send-otp-form').classList.remove('hidden');
+      renderAuth();
+      if (window.lucide) window.lucide.createIcons();
+    });
+
+    document.getElementById('leave-cancel-btn').addEventListener('click', () => document.getElementById('leave-modal').classList.add('hidden'));
+    document.getElementById('leave-confirm-btn').addEventListener('click', () => {
+      const spot = getSpot();
+      const code = state.guestTokens[spot.id];
+      spot.queue = spot.queue.filter(q => q.id !== code);
+      if (spot.current?.id === code) spot.current = null;
+      state.guestTokens[spot.id] = null;
+      document.getElementById('leave-modal').classList.add('hidden');
+      toast('Left queue', 'rose');
+      renderApp();
+    });
+
+    document.getElementById('walkin-cancel-btn').addEventListener('click', () => document.getElementById('walkin-modal').classList.add('hidden'));
+    document.getElementById('walkin-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const spot = getSpot();
+      const name = document.getElementById('walkin-name').value.trim();
+      const srv = document.getElementById('walkin-srv').value;
+      spot.queue.push({ id: `${spot.prefix}-${String(spot.nextNum++).padStart(3, '0')}`, name, service: srv, source: 'Walk-in' });
+      document.getElementById('walkin-name').value = '';
+      document.getElementById('walkin-modal').classList.add('hidden');
+      toast('Walk-in added!');
+      renderApp();
+    });
+
+    // Live 1s timer tick
+    setInterval(() => {
+      const spot = getSpot();
+      const el = document.getElementById('staff-elapsed');
+      if (el && spot.current) el.textContent = fmtElapsed(Date.now() - spot.current.startedAt);
+      const cd = document.getElementById('live-eta-cd');
+      const code = state.guestTokens[spot.id];
+      if (cd && code) {
+        const idx = spot.queue.findIndex(q => q.id === code);
+        if (idx !== -1) {
+          const total = etaSeconds(spot, idx + (spot.current ? 1 : 0));
+          const elapsed = Math.floor((Date.now() - (state.guestJoinedAt[code] || Date.now())) / 1000);
+          cd.textContent = total === null ? 'Paused' : fmtCountdown(Math.max(0, total - elapsed));
+        }
+      }
+    }, 1000);
+  </script>
+</body>
+</html>
