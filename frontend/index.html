@@ -1161,5 +1161,46 @@
       }
     }, 1000);
   </script>
+
+  <script>
+    window.QSKIP_API_BASE = 'https://qskip.onrender.com/api/v1';
+    window.QSKIP_WS_BASE = 'wss://qskip.onrender.com/ws/shops';
+
+    // Register PWA Service Worker for Mobile App Install
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // Wake up Render API silently on load & connect Resend Email OTP
+    (function () {
+      const api = window.QSKIP_API_BASE;
+      fetch(`${api}/health`).catch(() => {});
+
+      const sendForm = document.getElementById('send-otp-form');
+      if (sendForm) {
+        sendForm.addEventListener('submit', async () => {
+          const email = (document.getElementById('auth-email')?.value || '').trim().toLowerCase();
+          if (!email.includes('@')) return;
+          try {
+            const res = await fetch(`${api}/auth/send-otp`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, role: typeof state !== 'undefined' ? state.roleTab : 'guest' })
+            });
+            const data = await res.json();
+            if (res.ok && data.provider === 'resend') {
+              const banner = document.getElementById('otp-banner-text');
+              if (banner) {
+                banner.innerHTML = `Real OTP emailed to <strong>${email}</strong> via Resend.`;
+              }
+              if (typeof toast === 'function') toast(`OTP sent to ${email}!`, 'teal');
+            }
+          } catch (err) {
+            console.warn('Render API wake-up or network error:', err);
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
